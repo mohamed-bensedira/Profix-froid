@@ -1,0 +1,22 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Définir DOMAIN avec le nom DNS public}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - profix_caddy_data:/data
+      - profix_caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+    networks: [profix]
+
+volumes:
+  profix_caddy_data:
+  profix_caddy_config:

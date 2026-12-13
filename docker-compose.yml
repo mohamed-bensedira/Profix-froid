@@ -1,0 +1,79 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-profix}
+      POSTGRES_USER: ${POSTGRES_USER:-profix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+    volumes:
+      - profix_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-profix} -d ${POSTGRES_DB:-profix}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [profix]
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-profix}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-profix}
+      SECRET_KEY: ${SECRET_KEY:?Définir SECRET_KEY dans .env}
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-30}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      UPLOAD_DIR: /data/uploads
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-8}
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8080}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_FROM: "${SMTP_FROM:-ProFix Froid <no-reply@profix.example.dz>}"
+      SCHEDULER_ENABLED: "${SCHEDULER_ENABLED:-true}"
+      COMPANY_NAME: "${COMPANY_NAME:-}"
+      COMPANY_ADDRESS: "${COMPANY_ADDRESS:-}"
+      COMPANY_PHONE: "${COMPANY_PHONE:-}"
+      COMPANY_EMAIL: "${COMPANY_EMAIL:-}"
+      COMPANY_NIF: "${COMPANY_NIF:-}"
+      COMPANY_RC: "${COMPANY_RC:-}"
+      COMPANY_NIS: "${COMPANY_NIS:-}"
+      COMPANY_AI: "${COMPANY_AI:-}"
+      COMPANY_RIB: "${COMPANY_RIB:-}"
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - profix_uploads:/data/uploads
+    networks: [profix]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [profix]
+
+volumes:
+  profix_postgres_data:
+  profix_uploads:
+
+networks:
+  profix:
+    driver: bridge
